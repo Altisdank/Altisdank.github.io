@@ -8,7 +8,7 @@ let calm = !gl || reduced.matches && wish() !== 'on';
 // data-at: where the subject stands, wide / narrow window; data-in: the point where the next world lies, wide then narrow
 const say = worlds.map(w => w.querySelector('.say')), at = worlds.map(w => w.dataset.at.split(' ').map(Number)), into = worlds.map(w => w.dataset.in && w.dataset.in.split(' ').map(Number));
 const pics = [], box = [], hole = [];
-let W, H, D, sharp = 1, now = -1, due = 0, cur = -1, last = 0, slow = 0, U;
+let W, H, D, sharp = 1, now = -1, due = 0, cur = -1, last = 0, slow = 0, idle = true, timer = 0, way = 1, raw = 0, held = null, U;
 
 const FRAG = `#version 300 es
 precision highp float;
@@ -68,11 +68,18 @@ function place(i) { // cover the window, keep the subject in view
 
 const ease = (p, i) => { const q = Math.min(1, Math.max(0, (p - i - .05) / .9)); return q < .5 ? (2 * q) ** 1.7 / 2 : 1 - (2 - 2 * q) ** 1.7 / 2; }; // slow at each world, fast between
 
+function target(p) { // a still picture is always one whole world: when the scrolling stops, the fall finishes by itself
+  if (p !== raw) way = p > raw ? 1 : -1; raw = p;
+  if (idle) return held = way > 0 ? Math.floor(p + .76) : Math.ceil(p - .76);
+  if (held !== null && (way > 0 ? p < held : p > held)) return held; // the page catches up first, so nothing moves backwards
+  held = null; return p;
+}
+
 function draw(t) {
   due = 0; if (calm) return;
   if (slow > 26 && sharp > .5) { sharp *= .8; slow = 16; pixels(); }
-  const r = trip.getBoundingClientRect(), goal = Math.min(N, Math.max(0, -r.top / (r.height - H) * (N + .25))), dt = last ? Math.min(100, t - last) : 0, was = cur;
-  cur = cur < 0 ? goal : cur + (goal - cur) * (1 - Math.exp(-(dt || 16) / 85)); if (Math.abs(goal - cur) < .0005) cur = goal; // glides after the finger
+  const r = trip.getBoundingClientRect(), goal = target(Math.min(N, Math.max(0, -r.top / (r.height - H) * (N + .25)))), dt = last ? Math.min(100, t - last) : 0, was = cur;
+  cur = cur < 0 ? goal : cur + (goal - cur) * (1 - Math.exp(-(dt || 16) / (idle ? 200 : 85))); if (Math.abs(goal - cur) < .0005) cur = goal; // glides after the finger
   last = t;
   const i = Math.min(N - 1, Math.floor(cur)), e = ease(cur, i), before = was < 0 ? e : e + Math.max(-.07, Math.min(.07, ease(was, i) - e)), run = Math.abs(before - e) > .0015;
   get(i);
@@ -103,7 +110,7 @@ function size() {
   W = w; H = h; pixels(); worlds.forEach((_, i) => place(i)); cur = -1; last = 0; ask();
 }
 if (gl) start();
-size(); addEventListener('resize', size); addEventListener('scroll', ask, { passive: true });
+size(); addEventListener('resize', size); addEventListener('scroll', () => { idle = false; clearTimeout(timer); timer = setTimeout(() => { idle = true; ask(); }, 140); ask(); }, { passive: true });
 const again = () => { calm = !gl || !U || reduced.matches && wish() !== 'on'; size(); };
 if (reduced.addEventListener) reduced.addEventListener('change', again);
 if (knob) { knob.hidden = !U; knob.addEventListener('click', () => { wish(calm ? 'on' : 'off'); again(); scrollTo(0, 0); }); }
