@@ -20,9 +20,9 @@
 <meta property="og:image:alt" content="The name AltisDank in white brush lettering beside a large metal letter a.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="/fonts/familjen-grotesk.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/img/worlds/stencil.webp" as="image">
+<link rel="preload" href="/img/worlds/stencil.webp" as="fetch" crossorigin>
 <script type="speculationrules">{"prefetch":[{"urls":["/stencil/","/friare/","/obsidian-ink/","/urfyndverket/","/Pong/","/games/","/work/"],"eagerness":"moderate"}]}</script>
-<script>if(!matchMedia('(prefers-reduced-motion:reduce)').matches)document.documentElement.classList.add('fall');addEventListener('error',e=>{if(e.message||e.target.tagName=='SCRIPT')document.documentElement.classList.remove('fall')},true)</script>
+<script>try{var z=localStorage.zoom}catch(e){}if(z=='on'||!matchMedia('(prefers-reduced-motion:reduce)').matches)document.documentElement.classList.add('fall');addEventListener('error',e=>{if(e.message||e.target.tagName=='SCRIPT')document.documentElement.classList.remove('fall')},true)</script>
 <link rel="stylesheet" href="/style.css">
 <script type="module" src="/zoom.js"></script>
 </head>
@@ -32,7 +32,7 @@
 <div class="trip">
  <div class="stage">
   <canvas aria-hidden="true"></canvas><div class="shade"></div>
-  <div class="top"><span>I make websites and games.</span><a href="/work/">What I have made</a></div>
+  <div class="top"><span>I make websites and games.</span><a href="/work/">What I have made</a><button class="motion" type="button" hidden>Turn on the zoom</button></div>
   <h1 class="name"><svg viewBox="0 0 753 160" aria-hidden="true"><use href="#mark"/></svg><span class="vh">AltisDank</span></h1>
   <article class="world" data-at=".72 .72" data-in=".52 .63 .66 .29">
    <img src="/img/worlds/stencil.webp" alt="" loading="lazy">
@@ -50,7 +50,7 @@
    <img src="/img/worlds/urfyndverket.webp" alt="" loading="lazy">
    <div class="say"><h2 class="vh">Urfyndverket</h2><p>A shop for used watches and tech. It is not open yet.</p><a class="open" href="/urfyndverket/" hreflang=sv>Open Urfyndverket</a><span class="sv">In Swedish</span></div>
   </article>
-  <article class="world" data-at=".7 .5" data-in=".547 .42">
+  <article class="world" data-at=".7 .5" data-in=".7 .51 .547 .42">
    <img src="/img/worlds/pong.webp" alt="" loading="lazy">
    <div class="say"><h2 class="vh">PONG</h2><p>A browser add-on that puts your AI chats in one group chat.</p><a class="open" href="/Pong/">Open PONG</a></div>
   </article>

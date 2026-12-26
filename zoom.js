@@ -1,88 +1,117 @@
-// Cosmic zoom. Every world holds the next one as a small opening, and scrolling falls into it.
-// Without this script, or with reduced motion, the same worlds simply follow each other down the page.
-const trip = document.querySelector('.trip'), stage = trip.querySelector('.stage'), cv = stage.querySelector('canvas'), g = cv.getContext('2d');
-const calm = matchMedia('(prefers-reduced-motion:reduce)'), worlds = [...trip.querySelectorAll('.world')], names = [...trip.querySelectorAll('.names a')];
-const N = worlds.length - 1, K = 8, STEPS = 40;
+// Cosmic zoom. Scrolling falls into the object, and the next world grows out of its shadows. At rest nothing of it shows.
+// Without this script, without WebGL, or with reduced motion, the same worlds simply follow each other down the page.
+const root = document.documentElement, trip = document.querySelector('.trip'), stage = trip.querySelector('.stage'), cv = stage.querySelector('canvas'), knob = trip.querySelector('.motion');
+const gl = cv.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' });
+const reduced = matchMedia('(prefers-reduced-motion:reduce)'), wish = v => { try { return v === undefined ? localStorage.zoom : localStorage.zoom = v; } catch (e) { return v; } };
+const worlds = [...trip.querySelectorAll('.world')], names = [...trip.querySelectorAll('.names a')], N = worlds.length - 1, K = 5;
+let calm = !gl || reduced.matches && wish() !== 'on';
 // data-at: where the subject stands, wide / narrow window; data-in: the point where the next world lies, wide then narrow
-const say = worlds.map(w => w.querySelector('.say')), at = worlds.map(w => w.dataset.at.split(' ').map(Number)), into = worlds.map(w => w.dataset.in?.split(' ').map(Number));
-const pics = worlds.map(w => { const i = new Image; i.decoding = 'async'; return i; }), ready = [];
-let W, H, box = [], hole = [], masks = [], cut = document.createElement('canvas'), grain, now = -1, drawn = -1, due = 0;
+const say = worlds.map(w => w.querySelector('.say')), at = worlds.map(w => w.dataset.at.split(' ').map(Number)), into = worlds.map(w => w.dataset.in && w.dataset.in.split(' ').map(Number));
+const pics = [], box = [], hole = [];
+let W, H, D, sharp = 1, now = -1, due = 0, cur = -1, last = 0, slow = 0, U;
 
-const get = i => { if (!pics[i] || pics[i].src) return; pics[i].src = stage.clientWidth < stage.clientHeight && worlds[i].dataset.tall || worlds[i].querySelector('img').src; pics[i].decode().then(() => { ready[i] = true; place(i); drawn = -1; ask(); pics.forEach((_, j) => get(j)); }, () => {}); };
+const FRAG = `#version 300 es
+precision highp float;
+uniform sampler2D T0, T1; uniform vec4 B0, B1; uniform vec2 R, F, E; uniform float D, has; uniform int S;
+out vec4 o; const float K = ${K}.;
+vec3 pic(sampler2D t, vec4 b, vec2 p, float zoom, float soft) { // the picture, mirrored past its edges
+  vec2 u = (p - b.xy) / b.zw; u = 1. - abs(1. - mod(u, 2.));
+  return textureLod(t, u, max(0., log2(float(textureSize(t, 0).x) / (b.z * zoom * D))) + soft).rgb;
+}
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float mist(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y); }
+vec3 scene(vec2 p, float e) { // both worlds grow out of the same point F; the next one is far away, so it grows slowly while the object rushes past
+  float z = pow(K, e), k = pow(1.35, e - 1.); vec2 a = F + (p - F) / z;
+  float blur = 3. * smoothstep(.25, .85, e); vec3 near = vec3(0); // what is close goes out of focus: a few turned looks, so no blocks show
+  if (blur == 0.) near = pic(T0, B0, a, z, 0.);
+  else for (int j = 0, n = S > 1 ? 2 : 8; j < n; j++) { float t = (float(j) + hash(gl_FragCoord.xy + e * 97.)) * 2.39996; near += pic(T0, B0, a + vec2(cos(t), sin(t)) * sqrt((float(j) + .5) / float(n)) * 1.4 * (exp2(blur) - 1.) / z, z, blur * .55) / float(n); }
+  float s = smoothstep(.12, .97, e); if (has == 0. || s == 0.) return near;
+  vec2 d = p - F;
+  float way = length(d) / length(max(F, R - F)), dark = dot(pic(T0, B0, a, z, 5.), vec3(.3, .6, .1));
+  float open = s * 1.75 - way - .55 * (1. - s) * smoothstep(.02, .5, dark) - .4 * (mist(a / R.y * 9.) * .65 + mist(a / R.y * 23.) * .35); // the shadows open first
+  vec2 b = F + d / k; vec3 far = pic(T1, B1, b, k, 0.), glow = pic(T1, B1, b, k, 6.);
+  near += glow * (1. - near) * .4 * smoothstep(-.5, .1, open) * smoothstep(0., .3, s); // its light reaches the object first
+  return mix(near, far, smoothstep(-.04, .34, open));
+}
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, R.y * D - gl_FragCoord.y) / D; float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))); vec3 c = vec3(0);
+  for (int j = 0; j < S; j++) c += scene(p, S == 1 ? E.y : mix(E.x, E.y, (float(j) + n) / float(S))); // the blur is the real fall between two frames
+  o = vec4(c / float(S) + (n - .5) / 255., 1);
+}`;
+
+function start() {
+  const p = gl.createProgram();
+  for (const [t, s] of [[gl.VERTEX_SHADER, '#version 300 es\nvoid main(){gl_Position=vec4(gl_VertexID==1?3:-1,gl_VertexID==2?3:-1,0,1);}'], [gl.FRAGMENT_SHADER, FRAG]]) { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); gl.attachShader(p, x); }
+  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) { calm = true; return console.warn(gl.getProgramInfoLog(p) || 'zoom: no program'); }
+  gl.useProgram(p); U = new Proxy({}, { get: (o, n) => n in o ? o[n] : o[n] = gl.getUniformLocation(p, n) });
+  [0, 1].forEach(j => gl.uniform1i(U['T' + j], j));
+}
+
+function get(i) {
+  if (i > N || pics[i]) return; pics[i] = {};
+  fetch(stage.clientWidth < stage.clientHeight && worlds[i].dataset.tall || worlds[i].querySelector('img').src).then(r => r.blob()).then(b => createImageBitmap(b)).then(b => {
+    const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, b); gl.generateMipmap(gl.TEXTURE_2D);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    pics[i] = { t, w: b.width, h: b.height }; b.close(); place(i); last = 0; ask(); worlds.forEach((_, j) => get(j));
+  }).catch(() => {});
+}
 
 function place(i) { // cover the window, keep the subject in view
-  if (!ready[i]) return;
-  const p = pics[i], s = Math.max(W / p.naturalWidth, H / p.naturalHeight), w = p.naturalWidth * s, h = p.naturalHeight * s, tall = W < H;
+  if (!pics[i] || !pics[i].t) return;
+  const p = pics[i], s = Math.max(W / p.w, H / p.h), w = p.w * s, h = p.h * s, tall = W < H;
   const x = Math.min(0, Math.max(W - w, W * (tall ? .5 : .7) - at[i][tall ? 1 : 0] * w)), y = tall ? 0 : (H - h) / 2;
   box[i] = [x, y, w, h];
   if (!into[i]) return;
-  const q = 1 - 1 / K, [u, v] = tall && into[i][2] ? into[i].slice(2) : into[i], cx = Math.min(W * .94, Math.max(W * (tall ? .2 : .06), x + u * w)), cy = Math.min(H * .94, Math.max(H * .06, y + v * h));
-  hole[i] = [(cx - W / 2 / K) / q, (cy - H / 2 / K) / q]; // the one point that stands still while everything grows
+  const [u, v] = tall && into[i][2] ? into[i].slice(2) : into[i], m = Math.min(W, H) * .15, cx = Math.min(W - m, Math.max(m, x + u * w)), cy = Math.min(H - m, Math.max(m, y + v * h));
+  hole[i] = [cx, cy]; // the one point that stands still while everything grows
 }
 
-function mask(k) { // from a round, brush-edged speck to the whole window
-  const w = 240, h = Math.round(w * H / W), c = document.createElement('canvas'); c.width = w; c.height = h;
-  const m = c.getContext('2d'), I = m.createImageData(w, h), u = k / (STEPS - 1), n = 2 + u ** 7 * 20, soft = .3 - .27 * u, A = w / h;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let X = Math.abs(x + .5 - w / 2) / (w / 2), Y = Math.abs(y + .5 - h / 2) / (h / 2);
-    if (A > 1) X *= 1 + (A - 1) * (1 - u); else Y *= 1 + (1 / A - 1) * (1 - u);
-    const a = Math.atan2(y - h / 2, x - w / 2), rag = (Math.sin(a * 23) + Math.sin(a * 41 + 2) * .7 + Math.sin(a * 7) * .8) * .018 * (1 - u);
-    const q = Math.min(1, Math.max(0, (1 - (X ** n + Y ** n) ** (1 / n) - .05 * (1 - u) + rag) / soft));
-    I.data[(y * w + x) * 4 + 3] = 255 * q * q * (3 - 2 * q);
-  }
-  m.putImageData(I, 0, 0); return c;
-}
+const ease = (p, i) => { const q = Math.min(1, Math.max(0, (p - i - .05) / .9)); return q < .5 ? (2 * q) ** 1.7 / 2 : 1 - (2 - 2 * q) ** 1.7 / 2; }; // slow at each world, fast between
 
-const paint = (c, i, fx, fy, z) => { const b = box[i]; c.drawImage(pics[i], fx + (b[0] - fx) * z, fy + (b[1] - fy) * z, b[2] * z, b[3] * z); };
-
-function opening(i, u, inner) { // world i, cut to its opening, with the world after it already waiting inside
-  const m = cut.getContext('2d'); m.setTransform(cut.width / W, 0, 0, cut.height / H, 0, 0);
-  m.globalCompositeOperation = 'copy'; paint(m, i, 0, 0, 1);
-  if (inner) { m.globalCompositeOperation = 'source-over'; m.globalAlpha = inner; const [x, y] = hole[i]; m.drawImage(speck(i + 1), x - x / K, y - y / K, W / K, H / K); m.globalAlpha = 1; }
-  m.globalCompositeOperation = 'destination-in'; m.drawImage(masks[Math.round(u * (STEPS - 1))], 0, 0, W, H); return cut;
-}
-const specks = [];
-function speck(i) { // the world at rest inside its parent, never larger than an eighth of the window
-  if (specks[i]) return specks[i];
-  const c = document.createElement('canvas'); c.width = cut.width / 4; c.height = cut.height / 4; const m = c.getContext('2d'); m.setTransform(c.width / W, 0, 0, c.height / H, 0, 0);
-  paint(m, i, 0, 0, 1); m.globalCompositeOperation = 'destination-in'; m.drawImage(masks[0], 0, 0, W, H); return specks[i] = c;
-}
-
-function draw() {
-  due = 0; if (calm.matches) return;
-  const r = trip.getBoundingClientRect(), p = Math.min(N, Math.max(0, -r.top / (r.height - H) * (N + .25))); if (p === drawn) return; drawn = p;
-  const i = Math.min(N - 1, Math.floor(p)), q = Math.min(1, Math.max(0, (p - i - .05) / .9)), e = q < .5 ? (2 * q) ** 1.7 / 2 : 1 - (2 - 2 * q) ** 1.7 / 2; // slow at each world, fast between
+function draw(t) {
+  due = 0; if (calm) return;
+  if (slow > 26 && sharp > .5) { sharp *= .8; slow = 16; pixels(); }
+  const r = trip.getBoundingClientRect(), goal = Math.min(N, Math.max(0, -r.top / (r.height - H) * (N + .25))), dt = last ? Math.min(100, t - last) : 0, was = cur;
+  cur = cur < 0 ? goal : cur + (goal - cur) * (1 - Math.exp(-(dt || 16) / 85)); if (Math.abs(goal - cur) < .0005) cur = goal; // glides after the finger
+  last = t;
+  const i = Math.min(N - 1, Math.floor(cur)), e = ease(cur, i), before = was < 0 ? e : e + Math.max(-.07, Math.min(.07, ease(was, i) - e)), run = Math.abs(before - e) > .0015;
   get(i);
-  g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
-  if (e < 1 && ready[i]) {
-    const [fx, fy] = hole[i], z = K ** e, k = K ** (e - 1); paint(g, i, fx, fy, z);
-    const rush = Math.sin(Math.PI * e);
-    if (e > .02) { for (let b = 1; b < 4; b++) { g.globalAlpha = .2 * rush; paint(g, i, fx, fy, z * (1 + b * .02)); } g.globalAlpha = .1 * rush; g.fillStyle = grain; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
-    if (ready[i + 1]) g.drawImage(e < .001 ? speck(i + 1) : opening(i + 1, e, ready[i + 2] ? e * e : 0), fx - fx * k, fy - fy * k, W * k, H * k);
-  } else if (ready[i + 1]) paint(g, i + 1, 0, 0, 1);
-  const s = e > .5 ? i + 1 : i, o = Math.min(1, Math.max(0, Math.abs(e - .5) * 5 - 1)); // the words step aside while falling
-  if (s !== now) { worlds[now]?.classList.remove('on'); worlds[now = s].classList.add('on'); names.forEach((a, j) => j === s ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')); }
+  if (pics[i] && pics[i].t) {
+    const a = pics[i + 1] && pics[i + 1].t;
+    [pics[i].t, a].forEach((x, j) => { gl.activeTexture(gl.TEXTURE0 + j); gl.bindTexture(gl.TEXTURE_2D, x || pics[i].t); gl.uniform4fv(U['B' + j], x ? box[i + j] : box[i]); });
+    gl.uniform2f(U.R, W, H); gl.uniform1f(U.D, D); gl.uniform2fv(U.F, hole[i]); gl.uniform2f(U.E, before, e);
+    gl.uniform1f(U.has, a ? 1 : 0); gl.uniform1i(U.S, run ? sharp < .8 ? 4 : 7 : 1);
+    gl.viewport(0, 0, cv.width, cv.height); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  if (cur !== goal) { // still falling; a device that cannot keep up gets fewer pixels
+    if (dt) slow = slow * .9 + dt * .1;
+    ask();
+  } else last = 0;
+  const s = e > .5 ? i + 1 : i, o = Math.min(1, Math.max(0, s > i ? (e - .9) * 12 : 1.5 - e * 5)); // the words step aside while falling, and wait until the next world is there
+  if (s !== now) { if (worlds[now]) worlds[now].classList.remove('on'); worlds[now = s].classList.add('on'); names.forEach((a, j) => j === s ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')); }
   say[s].style.opacity = o; say[s].inert = o < .3;
   stage.classList.toggle('light', worlds[s].hasAttribute('data-light') && (s === i || o > .3));
 }
-const ask = () => due ||= requestAnimationFrame(draw);
+const ask = () => { due = due || requestAnimationFrame(draw); };
+const pixels = () => { D = Math.min(devicePixelRatio || 1, 2, Math.sqrt(2.4e6 / W / H)) * sharp; cv.width = W * D; cv.height = H * D; D = cv.width / W; };
 
 function size() {
-  document.documentElement.classList.toggle('fall', !calm.matches);
-  if (calm.matches) return say.forEach(s => { s.style.opacity = ''; s.inert = false; });
+  root.classList.toggle('fall', !calm);
+  if (knob) knob.textContent = calm ? 'Turn on the zoom' : 'Turn off the zoom';
+  if (calm) { W = 0; return say.forEach(s => { s.style.opacity = ''; s.inert = false; }); }
   const w = stage.clientWidth, h = stage.clientHeight; if (w === W && h === H) return ask();
-  W = w; H = h; const d = Math.min(devicePixelRatio || 1, 1.5, 2560 / W);
-  cv.width = cut.width = W * d; cv.height = cut.height = H * d; g.setTransform(d, 0, 0, d, 0, 0);
-  masks = Array.from({ length: STEPS }, (_, k) => mask(k)); specks.length = 0;
-  const t = document.createElement('canvas'); t.width = t.height = 160; const m = t.getContext('2d'), I = m.createImageData(160, 160);
-  for (let k = 0; k < I.data.length; k += 4) { I.data[k] = I.data[k + 1] = I.data[k + 2] = Math.random() * 255; I.data[k + 3] = 255; } m.putImageData(I, 0, 0); grain = g.createPattern(t, 'repeat');
-  worlds.forEach((_, i) => place(i)); drawn = -1; draw();
+  W = w; H = h; pixels(); worlds.forEach((_, i) => place(i)); cur = -1; last = 0; ask();
 }
-size(); addEventListener('resize', size); calm.addEventListener('change', () => { W = 0; size(); }); addEventListener('scroll', ask, { passive: true });
+if (gl) start();
+size(); addEventListener('resize', size); addEventListener('scroll', ask, { passive: true });
+const again = () => { calm = !gl || !U || reduced.matches && wish() !== 'on'; size(); };
+if (reduced.addEventListener) reduced.addEventListener('change', again);
+if (knob) { knob.hidden = !U; knob.addEventListener('click', () => { wish(calm ? 'on' : 'off'); again(); scrollTo(0, 0); }); }
+cv.addEventListener('webglcontextlost', e => e.preventDefault()); cv.addEventListener('webglcontextrestored', () => location.reload());
 
 // opening a site: the words go, the picture stays, and most sites start on that same picture
 trip.addEventListener('click', e => {
-  const a = e.target.closest('.say a'); if (!a || calm.matches || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const a = e.target.closest('.say a'); if (!a || calm || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   e.preventDefault(); stage.classList.add('leaving'); setTimeout(() => location.href = a.href, 180);
 });
 addEventListener('pageshow', () => stage.classList.remove('leaving'));

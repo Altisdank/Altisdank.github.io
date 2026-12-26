@@ -23,6 +23,9 @@ canvas,.shade{display:none}
 .sv{margin-left:18px}
 .top{position:absolute;z-index:3;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;gap:20px;padding:clamp(18px,3.2svh,32px) var(--edge) 0}
 .top a{padding:8px 0;white-space:nowrap}
+/* only for visitors whose device asks for less motion: the zoom is theirs to choose */
+.motion{display:none;min-height:44px;padding:0 18px;border:0;background:#fff;color:#000;font:inherit;font-weight:600;cursor:pointer}
+@media(prefers-reduced-motion:reduce){.motion:not([hidden]){display:block}.top{flex-wrap:wrap}}
 .name{position:relative;z-index:3;width:min(43vw,820px);padding:0;margin:0 0 0 var(--edge)}.name svg{width:100%;height:auto}
 .stage>.name{padding-top:110px;box-sizing:content-box}
 .names{position:relative;z-index:3;display:flex;flex-wrap:wrap;gap:0 clamp(18px,2.4vw,40px);padding:20px var(--edge)}
@@ -30,7 +33,7 @@ canvas,.shade{display:none}
 .names a:hover,.names [aria-current]{color:#fff;text-decoration:underline 2px}
 
 /* falling: one window that stays, a canvas behind the words */
-.fall .stage{position:sticky;top:0;height:100svh;min-height:500px;overflow:hidden;background:#000}
+.fall .stage{position:sticky;top:0;height:100vh;height:100svh;min-height:500px;overflow:hidden;background:#000}
 .fall canvas,.fall .shade{display:block;position:absolute;inset:0;width:100%;height:100%}
 .fall .shade{pointer-events:none;background:linear-gradient(90deg,#000b,#0006 38%,transparent 62%),linear-gradient(0deg,#000c,#0005 17%,transparent 32%),linear-gradient(#000a,transparent 17%);transition:opacity .2s linear}
 .fall .world{position:static;min-height:0;display:block;padding:0;overflow:visible;visibility:hidden}
@@ -41,7 +44,7 @@ canvas,.shade{display:none}
 .fall .top,.fall .name,.fall .names a{transition:color .2s linear}
 .fall .light .top,.fall .light .names a{color:#181612}.fall .light .shade{opacity:0}
 .fall .leaving>:not(canvas){opacity:0;transition:opacity .18s linear}
-.home .trip{--h:760svh}.work .trip{--h:400svh}.fall .trip{height:var(--h)}
+.home .trip{--h:760vh}.work .trip{--h:400vh}@supports(height:1svh){.home .trip{--h:760svh}.work .trip{--h:400svh}}.fall .trip{height:var(--h)}
 
 /* the work page: the job's name takes the place of the big lettering */
 .top .small{width:clamp(130px,12vw,190px)}.top .small svg{width:100%;height:auto}
