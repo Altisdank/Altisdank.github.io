@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="sv">
+<meta charset="utf-8">
+<title>TAF - Tillgrepp av fortskaffningsmedel</title>
+<!-- Until the game's repo is renamed to TAF-Jakri-edition, this address sends people to the old one. After the rename the game itself is served here and this file is never seen. -->
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<p id="p"></p>
+<script>
+// came from the old address: the repo is being renamed this very minute, so wait instead of going round in circles
+if (document.referrer.includes('/GTA-Jakri-edition')) { p.textContent = 'Spelet flyttar. Det startar strax.'; setTimeout(() => location.reload(), 5000); }
+else location.replace('/GTA-Jakri-edition/' + location.search + location.hash);
+</script>
+<noscript><a href="/GTA-Jakri-edition/">Till spelet</a></noscript>
+</html>
