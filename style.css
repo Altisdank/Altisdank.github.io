@@ -56,6 +56,8 @@ canvas,.shade{display:none}
 
 .end{padding:clamp(56px,10svh,110px) var(--edge) clamp(40px,7svh,80px);display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:36px 5vw;background:#000}
 .end a{display:inline-block;padding:9px 0;font-size:1.25rem}.end p{max-width:22em}.end .ai{padding:12px 0}
+.find{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}.find p{font-size:1.25rem;margin-right:12px}
+.find a{padding:8px;margin:-8px;transition:transform .2s}.find a+a{margin-left:0}.find svg{display:block;width:40px;height:40px;fill:currentColor}.find a:hover{transform:scale(1.12)}
 .lost{min-height:100svh;padding:clamp(24px,6svh,60px) var(--edge);display:flex;flex-direction:column;align-items:flex-start;background:linear-gradient(#000d,#0005),url(/img/empty-track.webp) 0 100%/cover}
 .lost .small{width:200px}.lost .small svg{width:100%;height:auto}
 .lost h1{font-weight:600;font-size:clamp(2.7rem,6.6vw,7.4rem);line-height:.94;letter-spacing:-.045em;margin-top:auto;text-wrap:balance}
@@ -69,6 +71,7 @@ canvas,.shade{display:none}
  .home .say p{font-size:1.4rem}
  .fall .home .names{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between}.fall .home .names a{padding:11px 0}
  .work .say{max-width:none}.fall .work .say{top:auto;bottom:clamp(20px,4svh,44px);right:var(--edge);transform:none}
- .end{grid-template-columns:1fr 1fr}.end>:last-child{grid-column:1/-1}
+ .end{grid-template-columns:1fr 1fr}.end>div{grid-column:1/-1}
+ .find p{flex-basis:100%;max-width:none}
 }
 @media print{.fall .trip{height:auto}}
